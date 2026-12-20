@@ -26,6 +26,7 @@ function App() {
 
 function FreelancerDashboard() {
   const [page, setPage] = useState("Dashboard");
+  const [showProfile, setShowProfile] = useState(false);
   const [dashboard, setDashboard] = useState(null);
   const [clients, setClients] = useState([]);
   const [invoices, setInvoices] = useState([]);
@@ -675,7 +676,26 @@ async function deleteInvoice(invoice) {
           <div className="topbar-right">
             <span className="connection-dot"></span>
             <span>System connected</span>
-            <div className="top-avatar">G</div>
+           
+             <div className="profile-container">
+  <button
+    className="top-avatar"
+    onClick={() => setShowProfile(!showProfile)}
+  >
+    G
+  </button>
+
+  {showProfile && (
+    <div className="profile-dropdown">
+      <h3>Gowri</h3>
+      <p>Freelancer Account</p>
+      <hr />
+      <div>My Profile</div>
+      <div>Account Details</div>
+      <div>Settings</div>
+    </div>
+  )}
+</div>
           </div>
         </header>
 

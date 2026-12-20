@@ -760,3 +760,44 @@ tbody tr:last-child td {
   font-size: 13px;
   padding: 8px 10px;
 }
+.profile-container {
+  position: relative;
+}
+
+.top-avatar {
+  border: none;
+  cursor: pointer;
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: 45px;
+  right: 0;
+  width: 190px;
+  background: white;
+  padding: 15px;
+  border-radius: 10px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+  z-index: 100;
+  color: #20263a;
+}
+
+.profile-dropdown h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.profile-dropdown p {
+  color: #8990a2;
+  font-size: 11px;
+}
+
+.profile-dropdown div {
+  padding: 9px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.profile-dropdown div:hover {
+  color: #6959dc;
+}
