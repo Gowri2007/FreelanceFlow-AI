@@ -25,6 +25,22 @@ function App() {
 }
 
 function FreelancerDashboard() {
+  const [token, setToken] = useState(
+    localStorage.getItem("access_token")
+  );
+
+  const [user, setUser] = useState(null);
+  const [authPage, setAuthPage] = useState("login");
+
+  const [authForm, setAuthForm] = useState({
+    name: "",
+    email: "",
+    password: ""
+  });
+
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+
   const [page, setPage] = useState("Dashboard");
   const [showProfile, setShowProfile] = useState(false);
   const [dashboard, setDashboard] = useState(null);
@@ -77,9 +93,12 @@ function FreelancerDashboard() {
     const response = await fetch(`${API}${url}`, {
       ...options,
       headers: {
-        "Content-Type": "application/json",
-        ...options.headers
-      }
+  "Content-Type": "application/json",
+  ...(token
+    ? { Authorization: `Bearer ${token}` }
+    : {}),
+  ...options.headers
+}
     });
 
     const data = await response.json();
@@ -94,7 +113,76 @@ function FreelancerDashboard() {
 
     return data;
   }
+// Login and Signup
+async function handleAuth(event) {
+  event.preventDefault();
 
+  setAuthLoading(true);
+  setAuthError("");
+
+  try {
+    const endpoint =
+      authPage === "signup"
+        ? "/api/auth/signup"
+        : "/api/auth/login";
+
+    const result = await fetch(`${API}${endpoint}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(authForm)
+    });
+
+    const data = await result.json();
+
+    if (!result.ok) {
+      throw new Error(data.detail || "Authentication failed");
+    }
+
+    localStorage.setItem("access_token", data.access_token);
+    setToken(data.access_token);
+    setUser(data.user);
+
+  } catch (err) {
+    setAuthError(err.message);
+  } finally {
+    setAuthLoading(false);
+  }
+}
+
+// Load logged-in user
+async function loadUser() {
+  try {
+    const response = await fetch(`${API}/api/auth/me`, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error("Session expired");
+    }
+
+    const data = await response.json();
+    setUser(data);
+
+  } catch {
+    localStorage.removeItem("access_token");
+    setToken(null);
+    setUser(null);
+  }
+}
+
+// Logout
+function logout() {
+  localStorage.removeItem("access_token");
+  setToken(null);
+  setUser(null);
+  setDashboard(null);
+  setClients([]);
+  setInvoices([]);
+}
   // Load dashboard, clients and invoices
   async function loadData() {
     try {
@@ -119,8 +207,19 @@ function FreelancerDashboard() {
   }
 
   useEffect(() => {
+  if (token) {
+    loadUser();
+  } else {
+    setLoading(false);
+  }
+}, [token]);
+
+useEffect(() => {
+  if (token && user) {
+    setLoading(true);
     loadData();
-  }, []);
+  }
+}, [token, user]);
 
   // Add client
   async function addClient(event) {
@@ -438,8 +537,13 @@ async function addInvoice(event) {
 async function downloadInvoicePDF(invoice) {
   try {
     const response = await fetch(
-      `${API}/api/invoices/${invoice.id}/pdf`
-    );
+  `${API}/api/invoices/${invoice.id}/pdf`,
+  {
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  }
+);
 
     if (!response.ok) {
       throw new Error("Unable to download invoice PDF.");
@@ -465,11 +569,14 @@ async function downloadInvoicePDF(invoice) {
 async function sendInvoiceEmail(invoice) {
   try {
     const response = await fetch(
-      `${API}/api/invoices/${invoice.id}/send`,
-      {
-        method: "POST"
-      }
-    );
+  `${API}/api/invoices/${invoice.id}/send`,
+  {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  }
+);
 
     const data = await response.json();
 
@@ -551,20 +658,14 @@ async function deleteInvoice(invoice) {
   }
 
   try {
-    const response = await fetch(
-      `${API}/api/invoices/${invoice.id}`,
-      {
-        method: "DELETE"
-      }
-    );
+      const data = await request(
+  `/api/invoices/${invoice.id}`,
+  {
+    method: "DELETE"
+  }
+);
 
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(
-        data.detail || "Unable to delete invoice."
-      );
-    }
+    
 
     setInvoices((previousInvoices) =>
       previousInvoices.filter(
@@ -613,8 +714,74 @@ async function deleteInvoice(invoice) {
     { name: "Payments", icon: "₹" }
   ];
 
+  if (!token || !user) {
   return (
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={handleAuth}>
+        <h1>FreelanceFlow AI</h1>
+        <h2>{authPage === "login" ? "Welcome back!" : "Create your account"}</h2>
 
+        {authPage === "signup" && (
+          <input
+            required
+            placeholder="Full name"
+            value={authForm.name}
+            onChange={(e) =>
+              setAuthForm({ ...authForm, name: e.target.value })
+            }
+          />
+        )}
+
+        <input
+          required
+          type="email"
+          placeholder="Email address"
+          value={authForm.email}
+          onChange={(e) =>
+            setAuthForm({ ...authForm, email: e.target.value })
+          }
+        />
+
+        <input
+          required
+          type="password"
+          minLength={8}
+          placeholder="Password"
+          value={authForm.password}
+          onChange={(e) =>
+            setAuthForm({ ...authForm, password: e.target.value })
+          }
+        />
+
+        {authError && <p className="error-banner">{authError}</p>}
+
+        <button className="primary-button" disabled={authLoading}>
+          {authLoading
+            ? "Please wait..."
+            : authPage === "login" ? "Login" : "Sign Up"}
+        </button>
+
+        <p>
+          {authPage === "login"
+            ? "Don't have an account?"
+            : "Already have an account?"}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setAuthPage(authPage === "login" ? "signup" : "login");
+              setAuthError("");
+            }}
+          >
+            {authPage === "login" ? "Sign Up" : "Login"}
+          </button>
+        </p>
+      </form>
+    </div>
+  );
+}
+
+return (
     <div className="app-layout">
 
       {/* SIDEBAR */}
@@ -679,22 +846,29 @@ async function deleteInvoice(invoice) {
            
              <div className="profile-container">
   <button
-    className="top-avatar"
-    onClick={() => setShowProfile(!showProfile)}
-  >
-    G
-  </button>
+  className="top-avatar"
+  onClick={() => setShowProfile(!showProfile)}
+>
+  {user?.name?.charAt(0).toUpperCase() || "U"}
+</button>
 
   {showProfile && (
-    <div className="profile-dropdown">
-      <h3>Gowri</h3>
-      <p>Freelancer Account</p>
-      <hr />
-      <div>My Profile</div>
-      <div>Account Details</div>
-      <div>Settings</div>
-    </div>
-  )}
+  <div className="profile-dropdown">
+    <h3>{user?.name}</h3>
+    <p>{user?.email}</p>
+    <hr />
+    <div>My Profile</div>
+    <div>Account Details</div>
+    <div>Settings</div>
+
+    <button
+      className="secondary-button"
+      onClick={logout}
+    >
+      Logout
+    </button>
+  </div>
+)}
 </div>
           </div>
         </header>

@@ -1,4 +1,10 @@
 
+from datetime import date, datetime, timedelta, timezone
+from pwdlib import PasswordHash
+from dotenv import load_dotenv
+import jwt
+from jwt.exceptions import InvalidTokenError
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from io import BytesIO
 from fastapi.responses import StreamingResponse
 from reportlab.lib import colors
@@ -19,7 +25,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from uuid import uuid4
-from datetime import date
 
 import models
 import schemas
@@ -32,7 +37,7 @@ from paypal_service import (
     create_paypal_order,
     capture_paypal_order,
 )
-
+load_dotenv()
 # Create database tables
 Base.metadata.create_all(bind=engine)
 # Add payment_token column to existing SQLite databases
@@ -55,14 +60,25 @@ app = FastAPI(
     description="Smart Invoicing for Freelancers",
     version="1.0.0"
 )
+# Authentication settings
+password_hash = PasswordHash.recommended()
 
+SECRET_KEY = os.getenv("SECRET_KEY")
+
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY is missing from environment variables")
+
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60
+
+security = HTTPBearer()
 
 # Allow React frontend to connect
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "http://127.0.0.1:5173"
+        "http://127.0.0.1:5173",
         "https://freelance-flow-ai-yvlk.vercel.app",
         "https://freelance-flow-ai-yvlk-ak69xe2zj.vercel.app"
 
@@ -72,7 +88,120 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ---------------- AUTHENTICATION APIs ----------------
 
+@app.post("/api/auth/signup", response_model=schemas.TokenResponse)
+def signup(user: schemas.UserSignup, db: Session = Depends(get_db)):
+
+    existing_user = db.query(models.User).filter(
+        models.User.email == user.email
+    ).first()
+
+    if existing_user:
+        raise HTTPException(
+            status_code=400,
+            detail="Email is already registered"
+        )
+
+    new_user = models.User(
+        name=user.name,
+        email=user.email,
+        password_hash=password_hash.hash(user.password)
+    )
+
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    token = jwt.encode(
+        {
+            "sub": str(new_user.id),
+            "exp": datetime.now(timezone.utc) + timedelta(
+                minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+            )
+        },
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": new_user
+    }
+@app.post("/api/auth/login", response_model=schemas.TokenResponse)
+def login(user: schemas.UserLogin, db: Session = Depends(get_db)):
+
+    existing_user = db.query(models.User).filter(
+        models.User.email == user.email
+    ).first()
+
+    if not existing_user or not password_hash.verify(
+        user.password,
+        existing_user.password_hash
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password"
+        )
+
+    token = jwt.encode(
+        {
+            "sub": str(existing_user.id),
+            "exp": datetime.now(timezone.utc) + timedelta(
+                minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+            )
+        },
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": existing_user
+    }
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    token = credentials.credentials
+
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
+        user_id = payload.get("sub")
+
+        if user_id is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid authentication token"
+            )
+
+    except InvalidTokenError:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired authentication token"
+        )
+
+    current_user = db.query(models.User).filter(
+        models.User.id == int(user_id)
+    ).first()
+
+    if not current_user:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found"
+        )
+
+    return current_user
+@app.get("/api/auth/me", response_model=schemas.UserResponse)
+def get_me(current_user: models.User = Depends(get_current_user)):
+    return current_user
 # ---------------- HOME AND HEALTH ----------------
 
 @app.get("/")
@@ -93,13 +222,18 @@ def health():
 
 # ---------------- CLIENT APIs ----------------
 
+
+# ---------------- CLIENT APIs ----------------
+
 @app.post("/api/clients", response_model=schemas.ClientResponse)
 def create_client(
     client: schemas.ClientCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
     existing = db.query(models.Client).filter(
-        models.Client.email == client.email
+        models.Client.email == client.email,
+        models.Client.user_id == current_user.id
     ).first()
 
     if existing:
@@ -108,7 +242,10 @@ def create_client(
             detail="A client with this email already exists"
         )
 
-    new_client = models.Client(**client.model_dump())
+    new_client = models.Client(
+        **client.model_dump(),
+        user_id=current_user.id
+    )
 
     db.add(new_client)
     db.commit()
@@ -118,16 +255,24 @@ def create_client(
 
 
 @app.get("/api/clients", response_model=list[schemas.ClientResponse])
-def get_clients(db: Session = Depends(get_db)):
-    return db.query(models.Client).order_by(
-        desc(models.Client.id)
-    ).all()
+def get_clients(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    return db.query(models.Client).filter(
+        models.Client.user_id == current_user.id
+    ).order_by(desc(models.Client.id)).all()
 
 
 @app.get("/api/clients/{client_id}", response_model=schemas.ClientResponse)
-def get_client(client_id: int, db: Session = Depends(get_db)):
+def get_client(
+    client_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
     client = db.query(models.Client).filter(
-        models.Client.id == client_id
+        models.Client.id == client_id,
+        models.Client.user_id == current_user.id
     ).first()
 
     if not client:
@@ -135,25 +280,25 @@ def get_client(client_id: int, db: Session = Depends(get_db)):
 
     return client
 
+
 @app.put("/api/clients/{client_id}", response_model=schemas.ClientResponse)
 def update_client(
     client_id: int,
     client_data: schemas.ClientCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
     client = db.query(models.Client).filter(
-        models.Client.id == client_id
+        models.Client.id == client_id,
+        models.Client.user_id == current_user.id
     ).first()
 
     if not client:
-        raise HTTPException(
-            status_code=404,
-            detail="Client not found"
-        )
+        raise HTTPException(status_code=404, detail="Client not found")
 
-    # Check whether another client already uses this email
     existing = db.query(models.Client).filter(
         models.Client.email == client_data.email,
+        models.Client.user_id == current_user.id,
         models.Client.id != client_id
     ).first()
 
@@ -163,7 +308,6 @@ def update_client(
             detail="Another client already uses this email"
         )
 
-    # Update client details
     client.name = client_data.name
     client.email = client_data.email
     client.company = client_data.company
@@ -173,10 +317,17 @@ def update_client(
     db.refresh(client)
 
     return client
+
+
 @app.delete("/api/clients/{client_id}")
-def delete_client(client_id: int, db: Session = Depends(get_db)):
+def delete_client(
+    client_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
     client = db.query(models.Client).filter(
-        models.Client.id == client_id
+        models.Client.id == client_id,
+        models.Client.user_id == current_user.id
     ).first()
 
     if not client:
@@ -193,16 +344,19 @@ def delete_client(client_id: int, db: Session = Depends(get_db)):
 
     return {"message": "Client deleted successfully"}
 
+# ---------------- INVOICE APIs ----------------
 
 # ---------------- INVOICE APIs ----------------
 
 @app.post("/api/invoices", response_model=schemas.InvoiceResponse)
 def create_invoice(
     invoice: schemas.InvoiceCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
     client = db.query(models.Client).filter(
-        models.Client.id == invoice.client_id
+        models.Client.id == invoice.client_id,
+        models.Client.user_id == current_user.id
     ).first()
 
     if not client:
@@ -222,6 +376,7 @@ def create_invoice(
     new_invoice = models.Invoice(
         invoice_number=f"FF-{uuid4().hex[:8].upper()}",
         client_id=invoice.client_id,
+        user_id=current_user.id,
         issue_date=invoice.issue_date,
         due_date=invoice.due_date,
         total_amount=round(total, 2),
@@ -234,9 +389,7 @@ def create_invoice(
                 description=item.description,
                 quantity=item.quantity,
                 unit_price=item.unit_price,
-                amount=round(
-                    item.quantity * item.unit_price, 2
-                )
+                amount=round(item.quantity * item.unit_price, 2)
             )
         )
 
@@ -248,65 +401,39 @@ def create_invoice(
 
 
 @app.get("/api/invoices", response_model=list[schemas.InvoiceResponse])
-def get_invoices(db: Session = Depends(get_db)):
-    return db.query(models.Invoice).order_by(
-        desc(models.Invoice.id)
-    ).all()
+def get_invoices(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    return db.query(models.Invoice).filter(
+        models.Invoice.user_id == current_user.id
+    ).order_by(desc(models.Invoice.id)).all()
 
 
 @app.get("/api/invoices/{invoice_id}", response_model=schemas.InvoiceResponse)
-def get_invoice(invoice_id: int, db: Session = Depends(get_db)):
+def get_invoice(
+    invoice_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
+        models.Invoice.id == invoice_id,
+        models.Invoice.user_id == current_user.id
     ).first()
 
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
     return invoice
-@app.get("/api/public/invoices/{token}")
-def get_public_invoice(token: str, db: Session = Depends(get_db)):
 
-    invoice = db.query(models.Invoice).filter(
-        models.Invoice.payment_token == token
-    ).first()
-
-    if not invoice:
-        raise HTTPException(
-            status_code=404,
-            detail="Invoice link is invalid or no longer available."
-        )
-
-    client = invoice.client
-
-    return {
-        "invoice_number": invoice.invoice_number,
-        "status": invoice.status,
-        "issue_date": invoice.issue_date.isoformat(),
-        "due_date": invoice.due_date.isoformat(),
-        "total_amount": invoice.total_amount,
-        "client": {
-            "name": client.name,
-            "company": client.company,
-        },
-        "items": [
-            {
-                "description": item.description,
-                "quantity": item.quantity,
-                "unit_price": item.unit_price,
-                "amount": item.amount,
-            }
-            for item in invoice.items
-        ],
-    }
 
 @app.patch("/api/invoices/{invoice_id}/status")
 def update_invoice_status(
     invoice_id: int,
     status: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    # Paid status will be updated only after verified payment
     allowed_statuses = ["draft", "sent"]
 
     if status not in allowed_statuses:
@@ -316,7 +443,8 @@ def update_invoice_status(
         )
 
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
+        models.Invoice.id == invoice_id,
+        models.Invoice.user_id == current_user.id
     ).first()
 
     if not invoice:
@@ -333,27 +461,26 @@ def update_invoice_status(
     }
 
 
-
 @app.delete("/api/invoices/{invoice_id}")
-def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
+def delete_invoice(
+    invoice_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
+        models.Invoice.id == invoice_id,
+        models.Invoice.user_id == current_user.id
     ).first()
 
     if not invoice:
-        raise HTTPException(
-            status_code=404,
-            detail="Invoice not found"
-        )
+        raise HTTPException(status_code=404, detail="Invoice not found")
 
-    # Prevent deletion of paid invoices
     if invoice.status == "paid":
         raise HTTPException(
             status_code=400,
             detail="Cannot delete a paid invoice. Paid invoices are financial records."
         )
 
-    # Prevent deletion if payment records exist
     if invoice.payments:
         raise HTTPException(
             status_code=400,
@@ -368,8 +495,13 @@ def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
 # ---------------- DASHBOARD API ----------------
 
 @app.get("/api/dashboard")
-def dashboard(db: Session = Depends(get_db)):
-    invoices = db.query(models.Invoice).all()
+def dashboard(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    invoices = db.query(models.Invoice).filter(
+        models.Invoice.user_id == current_user.id
+    ).all()
 
     today = date.today()
 
@@ -421,12 +553,16 @@ def generate_ai_invoice(request: AIInvoiceRequest):
         )
 
 @app.get("/api/invoices/{invoice_id}/pdf")
-def download_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
+def download_invoice_pdf(
+    invoice_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
 
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
-    ).first()
-
+    models.Invoice.id == invoice_id,
+    models.Invoice.user_id == current_user.id
+).first()
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
@@ -642,10 +778,11 @@ def download_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
     )
 
 @app.post("/api/invoices/{invoice_id}/send")
-async def send_invoice(invoice_id: int, db: Session = Depends(get_db)):
+async def send_invoice(invoice_id: int, db: Session = Depends(get_db),current_user: models.User = Depends(get_current_user)):
 
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
+        models.Invoice.id == invoice_id,
+        models.Invoice.user_id == current_user.id
     ).first()
 
     if not invoice:
@@ -671,7 +808,7 @@ async def send_invoice(invoice_id: int, db: Session = Depends(get_db)):
     payment_url = f"{frontend_base_url}/pay/{invoice.payment_token}"
     try:
         # Generate PDF using the existing PDF endpoint
-        pdf_response = download_invoice_pdf(invoice_id, db)
+        pdf_response = download_invoice_pdf(invoice_id, db, current_user)
 
         pdf_content = b"".join([
             chunk async for chunk in pdf_response.body_iterator
@@ -708,10 +845,12 @@ async def send_invoice(invoice_id: int, db: Session = Depends(get_db)):
 @app.post("/api/invoices/{invoice_id}/paypal/create-order")
 def create_invoice_paypal_order(
     invoice_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
+        models.Invoice.id == invoice_id,
+        models.Invoice.user_id == current_user.id
     ).first()
 
     if not invoice:
@@ -819,10 +958,12 @@ def create_invoice_paypal_order(
 def capture_invoice_paypal_order(
     invoice_id: int,
     request: schemas.PayPalCaptureRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
     invoice = db.query(models.Invoice).filter(
-        models.Invoice.id == invoice_id
+        models.Invoice.id == invoice_id,
+        models.Invoice.user_id == current_user.id
     ).first()
 
     if not invoice:
@@ -951,7 +1092,10 @@ def create_public_invoice_paypal_order(
         )
 
     # Reuse the existing PayPal order creation logic
-    return create_invoice_paypal_order(invoice.id, db)
+    owner = db.query(models.User).filter(
+    models.User.id == invoice.user_id
+    ).first()
+    return create_invoice_paypal_order(invoice.id, db,owner)
 
 
 @app.post("/api/public/invoices/{token}/paypal/capture-order")
@@ -963,6 +1107,7 @@ def capture_public_invoice_paypal_order(
     # Find the invoice using its secure payment token
     invoice = db.query(models.Invoice).filter(
         models.Invoice.payment_token == token
+        
     ).first()
 
     if not invoice:
@@ -972,8 +1117,11 @@ def capture_public_invoice_paypal_order(
         )
 
     # Reuse the existing PayPal capture and verification logic
+    owner = db.query(models.User).filter(
+    models.User.id == invoice.user_id
+    ).first()
     return capture_invoice_paypal_order(
         invoice.id,
         request,
-        db
+        db,owner
     )
