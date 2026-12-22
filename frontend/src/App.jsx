@@ -714,57 +714,89 @@ async function deleteInvoice(invoice) {
     { name: "Payments", icon: "₹" }
   ];
 
-  if (!token || !user) {
+if (!token || !user) {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={handleAuth}>
-        <h1>FreelanceFlow AI</h1>
-        <h2>{authPage === "login" ? "Welcome back!" : "Create your account"}</h2>
+        <div className="auth-brand">
+          <div className="auth-brand-icon">F</div>
+          <span>FreelanceFlow AI</span>
+        </div>
+
+        <div className="auth-heading">
+          <h2>
+            {authPage === "login"
+              ? "Welcome back!"
+              : "Create your account"}
+          </h2>
+          <p>
+            {authPage === "login"
+              ? "Sign in to manage your freelance business."
+              : "Get started with smarter invoicing."}
+          </p>
+        </div>
 
         {authPage === "signup" && (
-          <input
-            required
-            placeholder="Full name"
-            value={authForm.name}
-            onChange={(e) =>
-              setAuthForm({ ...authForm, name: e.target.value })
-            }
-          />
+          <label className="auth-field">
+            Full name
+            <input
+              required
+              placeholder="Enter your full name"
+              value={authForm.name}
+              onChange={(e) =>
+                setAuthForm({ ...authForm, name: e.target.value })
+              }
+            />
+          </label>
         )}
 
-        <input
-          required
-          type="email"
-          placeholder="Email address"
-          value={authForm.email}
-          onChange={(e) =>
-            setAuthForm({ ...authForm, email: e.target.value })
-          }
-        />
+        <label className="auth-field">
+          Email address
+          <input
+            required
+            type="email"
+            placeholder="you@example.com"
+            value={authForm.email}
+            onChange={(e) =>
+              setAuthForm({ ...authForm, email: e.target.value })
+            }
+          />
+        </label>
 
-        <input
-          required
-          type="password"
-          minLength={8}
-          placeholder="Password"
-          value={authForm.password}
-          onChange={(e) =>
-            setAuthForm({ ...authForm, password: e.target.value })
-          }
-        />
+        <label className="auth-field">
+          Password
+          <input
+            required
+            type="password"
+            minLength={8}
+            placeholder="Enter your password"
+            value={authForm.password}
+            onChange={(e) =>
+              setAuthForm({ ...authForm, password: e.target.value })
+            }
+          />
+        </label>
 
-        {authError && <p className="error-banner">{authError}</p>}
+        {authError && (
+          <p className="error-banner">{authError}</p>
+        )}
 
-        <button className="primary-button" disabled={authLoading}>
+        <button
+          className="primary-button auth-submit"
+          disabled={authLoading}
+        >
           {authLoading
             ? "Please wait..."
-            : authPage === "login" ? "Login" : "Sign Up"}
+            : authPage === "login"
+              ? "Sign in"
+              : "Create account"}
         </button>
 
-        <p>
+        <p className="auth-switch">
           {authPage === "login"
             ? "Don't have an account?"
             : "Already have an account?"}
+
           <button
             type="button"
             className="text-button"
@@ -773,12 +805,13 @@ async function deleteInvoice(invoice) {
               setAuthError("");
             }}
           >
-            {authPage === "login" ? "Sign Up" : "Login"}
+            {authPage === "login" ? "Sign up" : "Login"}
           </button>
         </p>
       </form>
     </div>
   );
+
 }
 
 return (
