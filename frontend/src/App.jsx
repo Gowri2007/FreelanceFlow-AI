@@ -713,105 +713,191 @@ async function deleteInvoice(invoice) {
     { name: "AI Invoice Generator", icon: "✧" },
     { name: "Payments", icon: "₹" }
   ];
-
 if (!token || !user) {
   return (
-    <div className="auth-page">
-      <form className="auth-card" onSubmit={handleAuth}>
-        <div className="auth-brand">
+    <div className="auth-layout">
+
+      {/* LEFT WELCOME PANEL */}
+      <section className="auth-showcase">
+
+        <div className="auth-showcase-brand">
           <div className="auth-brand-icon">F</div>
-          <span>FreelanceFlow AI</span>
+          <span>FreelanceFlow <strong>AI</strong></span>
         </div>
 
-        <div className="auth-heading">
-          <h2>
-            {authPage === "login"
-              ? "Welcome back!"
-              : "Create your account"}
-          </h2>
-          <p>
-            {authPage === "login"
-              ? "Sign in to manage your freelance business."
-              : "Get started with smarter invoicing."}
+        <div className="auth-showcase-content">
+          <span className="auth-kicker">
+            YOUR FREELANCE WORKSPACE
+          </span>
+
+          <h1>
+            Make your freelance work
+            <span> flow effortlessly.</span>
+          </h1>
+
+          <p className="auth-showcase-description">
+            Spend less time managing paperwork and more time
+            doing what you love. Your freelance business,
+            organized in one place.
           </p>
+
+          <div className="auth-features">
+
+            <div className="auth-feature">
+              <span className="auth-feature-icon">✦</span>
+              <div>
+                <strong>Smart AI invoicing</strong>
+                <p>Turn your work descriptions into invoices.</p>
+              </div>
+            </div>
+
+            <div className="auth-feature">
+              <span className="auth-feature-icon">♧</span>
+              <div>
+                <strong>Simple client management</strong>
+                <p>Keep all your client details organized.</p>
+              </div>
+            </div>
+
+            <div className="auth-feature">
+              <span className="auth-feature-icon">↗</span>
+              <div>
+                <strong>Effortless payments</strong>
+                <p>Create invoices and track payments easily.</p>
+              </div>
+            </div>
+
+          </div>
         </div>
 
-        {authPage === "signup" && (
-          <label className="auth-field">
-            Full name
-            <input
-              required
-              placeholder="Enter your full name"
-              value={authForm.name}
-              onChange={(e) =>
-                setAuthForm({ ...authForm, name: e.target.value })
-              }
-            />
-          </label>
-        )}
+        <div className="auth-showcase-footer">
+          Designed to make freelance work simpler.
+        </div>
 
-        <label className="auth-field">
-          Email address
-          <input
-            required
-            type="email"
-            placeholder="you@example.com"
-            value={authForm.email}
-            onChange={(e) =>
-              setAuthForm({ ...authForm, email: e.target.value })
-            }
-          />
-        </label>
+        <div className="auth-decoration auth-decoration-one"></div>
+        <div className="auth-decoration auth-decoration-two"></div>
 
-        <label className="auth-field">
-          Password
-          <input
-            required
-            type="password"
-            minLength={8}
-            placeholder="Enter your password"
-            value={authForm.password}
-            onChange={(e) =>
-              setAuthForm({ ...authForm, password: e.target.value })
-            }
-          />
-        </label>
+      </section>
 
-        {authError && (
-          <p className="error-banner">{authError}</p>
-        )}
 
-        <button
-          className="primary-button auth-submit"
-          disabled={authLoading}
-        >
-          {authLoading
-            ? "Please wait..."
-            : authPage === "login"
-              ? "Sign in"
-              : "Create account"}
-        </button>
+      {/* RIGHT LOGIN / SIGNUP PANEL */}
+      <section className="auth-form-side">
 
-        <p className="auth-switch">
-          {authPage === "login"
-            ? "Don't have an account?"
-            : "Already have an account?"}
+        <div className="auth-form-card">
 
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setAuthPage(authPage === "login" ? "signup" : "login");
-              setAuthError("");
-            }}
-          >
-            {authPage === "login" ? "Sign up" : "Login"}
-          </button>
-        </p>
-      </form>
+          <div className="auth-mobile-brand">
+            <div className="auth-brand-icon">F</div>
+            <span>FreelanceFlow AI</span>
+          </div>
+
+          <div className="auth-heading">
+            <span className="auth-form-kicker">
+              {authPage === "login" ? "WELCOME BACK" : "GET STARTED"}
+            </span>
+
+            <h2>
+              {authPage === "login"
+                ? "Welcome back!"
+                : "Create your account"}
+            </h2>
+
+            <p>
+              {authPage === "login"
+                ? "Sign in to continue managing your freelance business."
+                : "Join FreelanceFlow AI and simplify your workflow."}
+            </p>
+          </div>
+
+          <form onSubmit={handleAuth}>
+
+            {authPage === "signup" && (
+              <label className="auth-field">
+                Full name
+                <input
+                  className="auth-input"
+                  required
+                  placeholder="Enter your full name"
+                  value={authForm.name}
+                  onChange={(e) =>
+                    setAuthForm({ ...authForm, name: e.target.value })
+                  }
+                />
+              </label>
+            )}
+
+            <label className="auth-field">
+              Email address
+              <input
+                className="auth-input"
+                required
+                type="email"
+                placeholder="you@example.com"
+                value={authForm.email}
+                onChange={(e) =>
+                  setAuthForm({ ...authForm, email: e.target.value })
+                }
+              />
+            </label>
+
+            <label className="auth-field">
+              Password
+              <input
+                className="auth-input"
+                required
+                type="password"
+                minLength={8}
+                placeholder="Enter your password"
+                value={authForm.password}
+                onChange={(e) =>
+                  setAuthForm({ ...authForm, password: e.target.value })
+                }
+              />
+            </label>
+
+            {authError && (
+              <p className="error-banner">{authError}</p>
+            )}
+
+            <button
+              className="primary-button auth-submit"
+              disabled={authLoading}
+            >
+              {authLoading
+                ? "Please wait..."
+                : authPage === "login"
+                  ? "Sign in"
+                  : "Create account"}
+            </button>
+
+          </form>
+
+          <p className="auth-switch">
+            {authPage === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setAuthPage(authPage === "login" ? "signup" : "login");
+                setAuthError("");
+              }}
+            >
+              {authPage === "login" ? "Sign up" : "Login"}
+            </button>
+          </p>
+
+          <div className="auth-security-note">
+            <span>🔒</span> Your workspace is private and secure.
+          </div>
+
+        </div>
+
+      </section>
+
     </div>
   );
-
 }
 
 return (
