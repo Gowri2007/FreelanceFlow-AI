@@ -1313,3 +1313,84 @@ tbody tr:last-child td {
     display: flex;
   }
 }
+/* Extra login and signup polish */
+
+.auth-showcase-content {
+  animation: showcaseEnter 0.7s ease both;
+}
+
+.auth-feature {
+  padding: 12px;
+  margin-left: -12px;
+  border-radius: 12px;
+  transition: background 0.25s ease, transform 0.25s ease;
+}
+
+.auth-feature:hover {
+  background: rgba(255, 255, 255, 0.09);
+  transform: translateX(5px);
+}
+
+.auth-feature-icon {
+  transition: transform 0.25s ease, background 0.25s ease;
+}
+
+.auth-feature:hover .auth-feature-icon {
+  transform: scale(1.08);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.auth-form-card {
+  transition: transform 0.3s ease;
+}
+
+.auth-input {
+  transition: all 0.2s ease;
+}
+
+.auth-form-card .auth-submit {
+  box-shadow: 0 5px 14px rgba(105, 89, 220, 0.15);
+}
+
+.auth-form-card .auth-submit:hover:not(:disabled) {
+  box-shadow: 0 9px 22px rgba(105, 89, 220, 0.3);
+}
+
+.auth-showcase {
+  background-size: 150% 150%;
+  animation: backgroundMove 9s ease infinite alternate;
+}
+
+@keyframes showcaseEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes backgroundMove {
+  from {
+    background-position: left top;
+  }
+  to {
+    background-position: right bottom;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-showcase,
+  .auth-showcase-content {
+    animation: none;
+  }
+
+  .auth-feature,
+  .auth-feature-icon,
+  .auth-input,
+  .auth-form-card {
+    transition: none;
+  }
+}
